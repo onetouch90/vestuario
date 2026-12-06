@@ -87,7 +87,30 @@ main{max-width:1180px;margin:0 auto;padding:18px max(4vw,14px) 40px}
 @media (prefers-reduced-motion:reduce){.esqueleto{animation:none}}
 .cerrado{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px 20px;color:var(--tenue)}
 .cerrado h1{color:var(--texto);font-size:clamp(24px,6vw,36px);margin:0 0 8px}
-footer{text-align:center;color:var(--tenue);font-size:13px;padding:24px 16px 32px;border-top:1px solid var(--borde-suave)}
+.acciones-card{display:flex;gap:8px;flex-wrap:wrap}
+.tarjeta .abajo{margin-top:auto}
+.agregar-btn{display:inline-flex;align-items:center;gap:7px;font-weight:600;background:var(--principal);color:var(--sobre-principal);padding:9px 16px;border-radius:10px;border:0;cursor:pointer}
+.agregar-btn:hover{filter:brightness(1.1)}
+.consultar-btn.secundario{background:var(--panel);color:var(--principal);border:1px solid var(--principal-borde)}
+.nota-pedido{font-size:13px;color:var(--acento);font-weight:600}
+.carrito-btn{position:fixed;right:16px;bottom:16px;z-index:15;display:inline-flex;align-items:center;gap:8px;background:var(--principal);color:var(--sobre-principal);border:0;border-radius:999px;padding:12px 18px;font-weight:700;box-shadow:0 8px 24px rgba(20,24,52,.3);cursor:pointer}
+.carrito-btn b{background:var(--sobre-principal);color:var(--principal);border-radius:999px;padding:0 8px;font-family:var(--mono)}
+.panel-pedido{position:fixed;inset:0;z-index:25;background:rgba(10,12,30,.55);display:flex;justify-content:flex-end}
+.panel-pedido .caja{background:var(--panel);width:min(440px,100%);height:100%;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+.panel-pedido h2{margin:0;font-size:21px}
+.item-ped{border:1px solid var(--borde);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.item-ped .fila{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.cant{display:inline-flex;align-items:center;border:1px solid var(--borde);border-radius:8px}
+.cant button{border:0;background:none;width:32px;height:30px;cursor:pointer;font-size:17px}
+.cant span{min-width:24px;text-align:center;font-family:var(--mono)}
+.quitar{border:0;background:none;color:var(--acento);cursor:pointer;font-size:13px;text-decoration:underline}
+.campo-ped{display:grid;gap:4px}
+.campo-ped label{font-size:13px;color:var(--tenue)}
+.campo-ped input,.campo-ped textarea,.item-ped input{border:1px solid var(--borde);border-radius:10px;padding:9px 11px;background:var(--panel);width:100%}
+.total-ped{display:flex;justify-content:space-between;font-weight:700;font-size:17px}
+.error-ped{color:var(--acento);font-size:14px}
+.trampa{position:absolute;left:-5000px;width:1px;height:1px;overflow:hidden}
+footer{text-align:center;color:var(--tenue);font-size:13px;padding:24px 16px 90px;border-top:1px solid var(--borde-suave)}
 </style>
 </head>
 <body>
@@ -126,6 +149,8 @@ footer{text-align:center;color:var(--tenue);font-size:13px;padding:24px 16px 32p
 </main>
 
 <footer id="pie"></footer>
+<button type="button" class="carrito-btn" id="carritoBtn" hidden>Mi pedido <b id="carritoCant">0</b></button>
+<div class="panel-pedido" id="panelPedido" hidden role="dialog" aria-modal="true" aria-labelledby="tituloPedido"><div class="caja" id="cajaPedido"></div></div>
 
 <script>
 (() => {
@@ -208,8 +233,10 @@ function coloresDisponibles(p) {
   if (!p.colores.length) return [];
   return p.colores.filter(c => p.variantes.some(v => v.color === c));
 }
+const TALLES_ADULTO = ["XS", "S", "M", "L", "XL", "XXL", "3XL"], TALLES_NINO = ["4", "6", "8", "10", "12", "14", "16"];
 function tallesDe(p, color) {
-  const vs = p.variantes.filter(v => !p.colores.length || !color || v.color === color);
+  const vs = p.variantes.filter(v => !p.colores.length || !color || v.color === color)
+    .concat((p.nino ? TALLES_NINO : TALLES_ADULTO).map(t => ({ color: color || "", talle: t, hay: false, ultimas: false })));   // también los talles que no tenés: se piden
   const porTalle = {};
   vs.forEach(v => { const t = porTalle[v.talle] || (porTalle[v.talle] = { talle: v.talle, hay: false, ultimas: false }); if (v.hay) { t.hay = true; } t.ultimas = t.ultimas || (v.hay && v.ultimas); });
   return Object.values(porTalle).sort((a, b) => ordenTalle(a.talle) - ordenTalle(b.talle));
@@ -225,7 +252,7 @@ function tarjetaHtml(p) {
   const e = seleccionDe(p);
   const cols = coloresDisponibles(p);
   const talles = tallesDe(p, e.color);
-  const elegido = talles.find(t => t.talle === e.talle && (t.hay || !p.conStock));
+  const elegido = talles.find(t => t.talle === e.talle);
   if (!elegido) e.talle = "";
   const foto = p.imagen ? '<button type="button" class="foto" data-foto="' + esc(p.imagen) + '" aria-label="Ver foto de ' + esc(nombreProducto(p)) + '"><img src="' + esc(p.imagen) + '" alt="' + esc(nombreProducto(p)) + '" loading="lazy"></button>' : "";
   let html = foto + '<div class="cab">' + (p.imagen ? "" : '<div class="camiseta">' + CAMISETA + "</div>") + '<div><div class="nombre">' + esc(p.club) +
@@ -238,12 +265,14 @@ function tarjetaHtml(p) {
   }
   if (talles.length) {
     html += '<div><div class="titulo-opc">' + (p.conStock ? "Elegí tu talle" : "Talles") + '</div><div class="opciones">' + talles.map(t => {
-      const agotado = p.conStock && !t.hay;
+      const agotado = !t.hay;
       return '<button type="button" class="opc' + (agotado ? " agotado" : "") + (t.talle === e.talle ? " elegida" : "") + '" data-p="' + esc(p.id) + '" data-talle="' + esc(t.talle) + '"' +
-        (agotado ? ' disabled title="Sin stock"' : "") + ' aria-pressed="' + (t.talle === e.talle) + '">' + esc(t.talle) + "</button>";
+        (agotado ? ' title="Sin stock: se pide"' : "") + ' aria-pressed="' + (t.talle === e.talle) + '">' + esc(t.talle) + "</button>";
     }).join("") + "</div></div>";
   }
   if (elegido && elegido.ultimas) html += '<div class="ultimas">¡Queda una sola en ese talle!</div>';
+  if (elegido && !elegido.hay) html += '<div class="nota-pedido">Sin stock en ese talle: te la conseguimos a pedido.</div>';
+  else if (talles.some(t => !t.hay)) html += '<div class="tenue" style="font-size:12.5px">Los talles tachados no están en stock, pero los podés pedir igual.</div>';
   const precio = p.precio > 0 ? '<div class="precio">' + pesos(p.precio) + "</div>" : '<div class="precio consultar">Precio a consultar</div>';
   let boton = "";
   if (TIENDA.whatsapp) {
@@ -251,9 +280,10 @@ function tarjetaHtml(p) {
     const que = "la camiseta " + nombreProducto(p) + (detalleProducto(p) ? " (" + detalleProducto(p) + ")" : "") + (p.nino ? " de niño" : "");
     const extra = (e.color ? ", color " + e.color : "") + (e.talle ? ", talle " + e.talle : "") + (p.precio > 0 ? " a " + pesos(p.precio) : "");
     const texto = quien + "Me interesa " + que + extra + ". " + (p.conStock ? "¿Está disponible?" : "¿Me la pueden conseguir?");
-    boton = '<a class="consultar-btn" href="https://wa.me/' + encodeURIComponent(TIENDA.whatsapp) + "?text=" + encodeURIComponent(texto) + '" target="_blank" rel="noopener">' + ICONO_WA + "Consultar</a>";
+    boton = '<a class="consultar-btn secundario" href="https://wa.me/' + encodeURIComponent(TIENDA.whatsapp) + "?text=" + encodeURIComponent(texto) + '" target="_blank" rel="noopener">' + ICONO_WA + "Consultar</a>";
   }
-  return html + '<div class="abajo">' + precio + boton + "</div>";
+  const agregar = '<button type="button" class="agregar-btn" data-agregar="' + esc(p.id) + '">+ Agregar al pedido</button>';
+  return html + '<div class="abajo">' + precio + '</div><div class="acciones-card">' + agregar + boton + "</div>";
 }
 
 function visibles() {
@@ -297,6 +327,13 @@ $("grilla").addEventListener("click", ev => {
     v.innerHTML = '<img src="' + esc(f.dataset.foto) + '" alt="">'; v.addEventListener("click", () => { v.remove(); f.focus(); });
     document.body.appendChild(v); return;
   }
+  const ag = ev.target.closest("[data-agregar]");
+  if (ag) {
+    const p = productos.find(x => x.id === ag.dataset.agregar); if (!p) return;
+    const e = seleccionDe(p);
+    if (!e.talle) { avisoTarjeta(ag, "Elegí un talle primero."); return; }
+    agregarAlPedido(p, e.talle); avisoTarjeta(ag, "¡Agregada a tu pedido!"); return;
+  }
   const b = ev.target.closest("button.opc"); if (!b || b.disabled) return;
   const p = productos.find(x => x.id === b.dataset.p); if (!p) return;
   const e = seleccionDe(p);
@@ -312,9 +349,95 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
   document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("activa", x === b));
   pintar();
 }));
-document.addEventListener("keydown", e => { if (e.key === "Escape") { const v = document.querySelector(".visor"); if (v) v.remove(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { const v = document.querySelector(".visor"); if (v) v.remove(); else if (!$("panelPedido").hidden) { enviado = null; cerrarPedido(); } } });
 ["buscar"].forEach(id => $(id).addEventListener("input", pintar));
 ["liga", "talle", "orden"].forEach(id => $(id).addEventListener("change", pintar));
+
+/* ---------- Pedido ---------- */
+const CLAVE_PEDIDO = "onetouch-pedido";
+let pedido = [];
+try { pedido = JSON.parse(localStorage.getItem(CLAVE_PEDIDO) || "[]").filter(i => i && i.productoId && i.talle); } catch (e) { pedido = []; }
+let enviado = null;
+function guardarPedido() { try { localStorage.setItem(CLAVE_PEDIDO, JSON.stringify(pedido)); } catch (e) {} }
+function avisoTarjeta(boton, texto) {
+  const t = boton.closest(".tarjeta"); let a = t.querySelector(".aviso-card");
+  if (!a) { a = document.createElement("div"); a.className = "aviso-card nota-pedido"; a.setAttribute("role", "status"); t.appendChild(a); }
+  a.textContent = texto; clearTimeout(a._t); a._t = setTimeout(() => a.remove(), 2500);
+}
+function agregarAlPedido(p, talle) {
+  const ya = pedido.find(i => i.productoId === p.id && i.talle === talle);
+  if (ya) ya.cant = Math.min(10, ya.cant + 1);
+  else pedido.push({ productoId: p.id, talle, cant: 1 });
+  guardarPedido(); pintarCarritoBtn();
+}
+function pintarCarritoBtn() {
+  const n = pedido.reduce((t, i) => t + i.cant, 0);
+  $("carritoCant").textContent = n; $("carritoBtn").hidden = !n;
+}
+function itemInfo(i) {
+  const p = productos.find(x => x.id === i.productoId);
+  if (!p) return null;
+  const v = tallesDe(p, "").find(t => t.talle === i.talle);
+  return { p, hay: !!(v && v.hay) };
+}
+function abrirPedido() {
+  pedido = pedido.filter(i => itemInfo(i));   // si una camiseta ya no está, se saca
+  pintarPedido(); $("panelPedido").hidden = false; document.body.style.overflow = "hidden";
+  const f = $("cajaPedido").querySelector("input,button"); if (f) f.focus();
+}
+function cerrarPedido() { $("panelPedido").hidden = true; document.body.style.overflow = ""; pintarCarritoBtn(); }
+function pintarPedido(error) {
+  const caja = $("cajaPedido");
+  if (enviado) {
+    caja.innerHTML = '<h2 id="tituloPedido">¡Pedido enviado!</h2><p>Gracias, ' + esc(enviado.nombre) + '. Te vamos a escribir por WhatsApp al <b>+' + esc(enviado.whatsapp) + '</b> para confirmar talles, precio y entrega.</p>' +
+      '<button type="button" class="agregar-btn" data-cerrar-pedido>Seguir mirando</button>';
+    return;
+  }
+  const total = pedido.reduce((t, i) => { const x = itemInfo(i); return t + (x ? x.p.precio * i.cant : 0); }, 0);
+  const datosPrevios = { nombre: ($("pedNombre") || {}).value || "", wa: ($("pedWa") || {}).value || "", nota: ($("pedNota") || {}).value || "" };
+  caja.innerHTML = '<div class="fila" style="display:flex;justify-content:space-between;align-items:center"><h2 id="tituloPedido">Mi pedido</h2><button type="button" class="quitar" data-cerrar-pedido>Cerrar</button></div>' +
+    (pedido.length ? pedido.map((i, k) => {
+      const x = itemInfo(i);
+      return '<div class="item-ped"><div class="fila"><b>' + esc(nombreProducto(x.p)) + '</b><span class="precio" style="font-size:15px">' + (x.p.precio ? pesos(x.p.precio * i.cant) : "a consultar") + '</span></div>' +
+        '<div class="tenue" style="font-size:13px">' + esc([detalleProducto(x.p), x.p.nino ? "niño" : ""].filter(Boolean).join(" · ")) + ' · talle <b>' + esc(i.talle) + "</b>" + (x.hay ? "" : ' · <span class="nota-pedido">a pedido</span>') + "</div>" +
+        '<div class="fila"><span class="cant"><button type="button" data-menos="' + k + '" aria-label="Uno menos">−</button><span>' + i.cant + '</span><button type="button" data-mas="' + k + '" aria-label="Uno más">+</button></span>' +
+        '<button type="button" class="quitar" data-quitar="' + k + '">Quitar</button></div></div>';
+    }).join("") : '<p class="tenue">Todavía no agregaste camisetas.</p>') +
+    (pedido.length ? '<div class="total-ped"><span>Total estimado</span><span>' + pesos(total) + "</span></div>" +
+      '<form id="formPedido" novalidate style="display:grid;gap:12px">' +
+      '<div class="campo-ped"><label for="pedNombre">Tu nombre</label><input id="pedNombre" autocomplete="name" maxlength="60" required value="' + esc(datosPrevios.nombre) + '"></div>' +
+      '<div class="campo-ped"><label for="pedWa">Tu WhatsApp</label><input id="pedWa" type="tel" inputmode="tel" autocomplete="tel" required placeholder="11 5555 1234" value="' + esc(datosPrevios.wa) + '"></div>' +
+      '<div class="campo-ped"><label for="pedNota">Algo más que quieras contarnos (opcional)</label><textarea id="pedNota" rows="2" maxlength="300">' + esc(datosPrevios.nota) + "</textarea></div>" +
+      '<div class="trampa" aria-hidden="true"><label>No completar<input id="pedWeb" tabindex="-1" autocomplete="off"></label></div>' +
+      (error ? '<div class="error-ped" role="alert">' + esc(error) + "</div>" : "") +
+      '<button type="submit" class="agregar-btn" id="pedEnviar" style="justify-content:center">Enviar pedido</button>' +
+      '<p class="tenue" style="font-size:12.5px;margin:0">No se cobra nada ahora: te contactamos por WhatsApp para confirmar.</p></form>' : "");
+}
+$("carritoBtn").addEventListener("click", abrirPedido);
+$("panelPedido").addEventListener("click", ev => {
+  if (ev.target === $("panelPedido") || ev.target.closest("[data-cerrar-pedido]")) { if (enviado) enviado = null; cerrarPedido(); return; }
+  const k = ev.target.dataset.menos ?? ev.target.dataset.mas ?? ev.target.dataset.quitar;
+  if (k === undefined) return;
+  const i = pedido[Number(k)]; if (!i) return;
+  if (ev.target.dataset.mas !== undefined) i.cant = Math.min(10, i.cant + 1);
+  else if (ev.target.dataset.menos !== undefined) { i.cant -= 1; if (i.cant < 1) pedido.splice(Number(k), 1); }
+  else pedido.splice(Number(k), 1);
+  guardarPedido(); pintarPedido();
+});
+$("panelPedido").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const nombre = $("pedNombre").value.trim(), wa = $("pedWa").value.trim();
+  if (nombre.length < 2) { pintarPedido("Escribí tu nombre."); $("pedNombre").focus(); return; }
+  if (wa.replace(/\D/g, "").length < 10) { pintarPedido("Escribí tu WhatsApp con código de área, por ejemplo 11 5555 1234."); $("pedWa").focus(); return; }
+  const btn = $("pedEnviar"); btn.disabled = true; btn.textContent = "Enviando…";
+  try {
+    const r = await fetch(URL_SCRIPT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ accion: "pedido", nombre, whatsapp: wa, nota: $("pedNota").value.trim(), web: $("pedWeb").value, items: pedido }) }).then(x => x.json());
+    if (!r.ok) { pintarPedido(r.error || "No se pudo enviar el pedido. Probá de nuevo."); return; }
+    enviado = { nombre, whatsapp: r.whatsapp || wa.replace(/\D/g, "") };
+    pedido = []; guardarPedido(); pintarPedido(); pintarCarritoBtn();
+  } catch (e) { pintarPedido("No se pudo enviar el pedido. Revisá tu conexión y probá de nuevo."); }
+});
 
 /* ---------- Carga ---------- */
 if (!URL_SCRIPT) {
@@ -333,6 +456,7 @@ if (!URL_SCRIPT) {
     if (!isNaN(fecha)) $("sub").textContent = "Stock actualizado el " + fecha.toLocaleDateString("es-AR") + " a las " + fecha.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
     cargarFiltros();
     pintar();
+    pedido = pedido.filter(i => itemInfo(i)); guardarPedido(); pintarCarritoBtn();
   })
   .catch(() => { $("grilla").innerHTML = '<div class="vacio">No se pudo cargar el catálogo. Probá de nuevo en un rato.</div>'; });
 })();

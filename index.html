@@ -34,6 +34,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:var(--r-md);color:var(--texto-secundario);text-decoration:none;font-weight:500}
 .nav a:hover{background:var(--superficie)}
+.nav .insignia{margin-left:auto;background:var(--naranja);color:#fff;font-family:var(--mono);font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 7px;line-height:1.5}
 .nav a.activo{background:var(--menta-oscuro);color:var(--menta)}
 .nav svg{width:18px;height:18px;flex:none}
 .lateral .pie{margin-top:auto;display:flex;flex-direction:column;gap:8px}
@@ -170,6 +171,7 @@ select.estado.e-entr{color:var(--menta);border-color:var(--menta-borde);backgrou
       <a href="#ventas" data-vista="ventas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2l2.4 10.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 8H6.2"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg><span>Ventas</span></a>
       <a href="#stock" data-vista="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 3 4 5 2 9l3 1.5V21h14V10.5L22 9l-2-4-4-2c-1 2-7 2-8 0Z"/></svg><span>Stock</span></a>
       <a href="#clientes" data-vista="clientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"/></svg><span>Clientes</span></a>
+      <a href="#pedidos" data-vista="pedidos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Pedidos</span><b class="insignia" id="insigniaPedidos" hidden></b></a>
       <a href="#gastos" data-vista="gastos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Gastos</span></a>
       <a href="#conexion" data-vista="conexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span>Conexión</span></a>
     </nav>
@@ -188,7 +190,8 @@ select.estado.e-entr{color:var(--menta);border-color:var(--menta-borde);backgrou
 "use strict";
 
 /* ===================== Constantes ===================== */
-const COLECCIONES = ["productos", "ventas", "clientes", "gastos"];
+const COLECCIONES = ["productos", "ventas", "clientes", "gastos", "pedidos"];
+const ESTADOS_PEDIDO = ["Nuevo", "Contactado", "Confirmado", "Cancelado"];
 const TALLES_ADULTO = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
 const TALLES_NINO = ["4", "6", "8", "10", "12", "14", "16"];
 const MODELOS = ["Titular", "Suplente", "Alternativa", "Arquero", "Entrenamiento", "Retro"];
@@ -201,7 +204,7 @@ const UMBRAL_STOCK_BAJO = 1;
 const CLAVE_LOCAL = "vestuario-datos-v1";
 
 /* ===================== Estado ===================== */
-const datos = { productos: [], ventas: [], clientes: [], gastos: [] };
+const datos = { productos: [], ventas: [], clientes: [], gastos: [], pedidos: [] };
 let db = null;
 let modo = "conectando"; // conectando | nube | local | sin-conexion
 let vistaActual = "resumen";
@@ -446,7 +449,9 @@ function render() {
   const v = document.getElementById("vista");
   const foco = document.activeElement && document.activeElement.id;
   const selInicio = document.activeElement && document.activeElement.selectionStart;
-  const fn = { resumen: vistaResumen, ventas: vistaVentas, stock: vistaStock, clientes: vistaClientes, gastos: vistaGastos, conexion: vistaConexion }[vistaActual];
+  const fn = { resumen: vistaResumen, ventas: vistaVentas, stock: vistaStock, clientes: vistaClientes, gastos: vistaGastos, pedidos: vistaPedidos, conexion: vistaConexion }[vistaActual];
+  const nuevos = (datos.pedidos || []).filter(x => x.estado === "Nuevo").length;
+  const ins = document.getElementById("insigniaPedidos"); if (ins) { ins.hidden = !nuevos; ins.textContent = nuevos; }
   v.innerHTML = avisoModo() + fn();
   if (foco) { const el = document.getElementById(foco); if (el && v.contains(el)) { el.focus(); try { if (selInicio != null) el.setSelectionRange(selInicio, selInicio); } catch (e) {} } }
 }
@@ -678,6 +683,28 @@ function vistaClientes() {
 }
 
 /* ---------- Gastos ---------- */
+/* ---------- Pedidos (llegan desde el catálogo público) ---------- */
+function vistaPedidos() {
+  const f = filtros.pedidosEstado || "";
+  const todos = [...(datos.pedidos || [])].sort((a, b) => (b.creado || 0) - (a.creado || 0));
+  const lista = todos.filter(x => !f || (f === "abiertos" ? x.estado === "Nuevo" || x.estado === "Contactado" : x.estado === f));
+  const linkWa = x => {
+    const texto = `Hola ${x.nombre}! Te escribo de One Touch por tu pedido: ${(x.items || []).map(i => `${i.cant}× ${i.desc} (talle ${i.talle})`).join(", ")}.`;
+    return `https://wa.me/${encodeURIComponent(x.whatsapp)}?text=${encodeURIComponent(texto)}`;
+  };
+  const filas = lista.map(x => `<tr>
+      <td class="dato">${esc(fechaCorta(x.fecha))}</td>
+      <td><div style="font-weight:600">${esc(x.nombre)}</div><a class="dato" href="${esc(linkWa(x))}" target="_blank" rel="noopener" style="color:var(--menta)">+${esc(x.whatsapp)} · WhatsApp</a></td>
+      <td>${(x.items || []).map(i => `<div>${esc(i.cant)}× ${esc(i.desc)} <span class="chip">${esc(i.talle)}</span>${i.pers ? ` <span class="tenue">· ${esc(i.pers)}</span>` : ""}${i.sinStock ? ` <span class="chip naranja">a pedido</span>` : ""}</div>`).join("")}${x.nota ? `<div class="tenue" style="font-size:13px;margin-top:4px">“${esc(x.nota)}”</div>` : ""}</td>
+      <td class="num">${pesos(x.total)}</td>
+      <td><select class="estado ${x.estado === "Nuevo" ? "e-pend" : x.estado === "Confirmado" ? "e-entr" : ""}" data-estado-pedido="${esc(x.id)}">${opciones(ESTADOS_PEDIDO, x.estado)}</select></td>
+      <td><button class="icono-btn borrar" title="Borrar" aria-label="Borrar pedido" data-accion="borrar-pedido" data-id="${esc(x.id)}">${ICONO_BORRAR}</button></td></tr>`).join("");
+  return cabecera("Pedidos", "Lo que te piden desde el catálogo público", "") + `
+    <div class="filtros"><select id="pedidosEstado"><option value="">Todos</option><option value="abiertos"${f === "abiertos" ? " selected" : ""}>Por atender (Nuevo y Contactado)</option>${ESTADOS_PEDIDO.map(e => `<option${e === f ? " selected" : ""}>${e}</option>`).join("")}</select></div>
+    ${lista.length ? `<div class="tabla-envoltura"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Pedido</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`
+      : `<div class="panel"><div class="vacio">${todos.length ? "No hay pedidos con ese filtro." : "Todavía no llegaron pedidos. Compartí el link del catálogo (está en Conexión)."}</div></div>`}`;
+}
+
 function vistaGastos() {
   const lista = datos.gastos.filter(g => !filtros.gastosMes || mesDe(g.fecha) === filtros.gastosMes)
     .sort((a, c) => (c.fecha || "").localeCompare(a.fecha || ""));
@@ -1104,6 +1131,7 @@ function modalRespaldo() {
   m.querySelector("[data-restaurar]").addEventListener("click", () => {
     let d;
     try { d = JSON.parse(m.querySelector("textarea").value); } catch (e) { avisoEnModal(m, "El texto no es un respaldo válido. Pegalo completo, sin cambios."); return; }
+    if (d && typeof d === "object" && !Array.isArray(d.pedidos)) d.pedidos = [];   // respaldos de antes de Pedidos
     if (!d || !COLECCIONES.every(c => Array.isArray(d[c]))) { avisoEnModal(m, "El texto no tiene el formato de un respaldo de One Touch."); return; }
     const resumen = `${d.productos.length} camisetas, ${d.ventas.length} ventas, ${d.clientes.length} clientes y ${d.gastos.length} gastos`;
     confirmar("Restaurar respaldo", `Vas a reemplazar todo lo que hay ahora por el respaldo (${resumen}). Lo actual se pierde.`, "Restaurar", async () => {
@@ -1174,6 +1202,11 @@ document.addEventListener("click", e => {
     }
     case "nuevo-gasto": modalGasto(); break;
     case "editar-gasto": modalGasto(datos.gastos.find(x => x.id === id)); break;
+    case "borrar-pedido": {
+      const x = (datos.pedidos || []).find(y => y.id === id); if (!x) break;
+      confirmar("Borrar pedido", `Vas a borrar el pedido de ${esc(x.nombre)} (${pesos(x.total)}).`, "Borrar", async () => { await borrar("pedidos", id); toast("Pedido borrado."); });
+      break;
+    }
     case "borrar-gasto": {
       const g = datos.gastos.find(x => x.id === id); if (!g) break;
       confirmar("Borrar gasto", `Vas a borrar el gasto de ${pesos(g.monto)} (${esc(g.categoria)}).`, "Borrar", async () => { await borrar("gastos", id); toast("Gasto borrado."); });
@@ -1201,11 +1234,16 @@ document.getElementById("vista").addEventListener("change", async e => {
     if (v && v.estado !== t.value) { try { await guardar("ventas", { ...v, estado: t.value }); toast("Estado actualizado."); } catch (err) { errorEscritura(err); render(); } }
     return;
   }
-  if (["mesResumen", "ventasMes", "ventasEstado", "stockVersion", "gastosMes"].includes(t.id)) { filtros[t.id] = t.value; render(); }
+  if (t.dataset.estadoPedido) {
+    const x = (datos.pedidos || []).find(y => y.id === t.dataset.estadoPedido);
+    if (x && x.estado !== t.value) { try { await guardar("pedidos", { ...x, estado: t.value }); toast("Estado actualizado."); } catch (err) { errorEscritura(err); render(); } }
+    return;
+  }
+  if (["mesResumen", "ventasMes", "ventasEstado", "stockVersion", "gastosMes", "pedidosEstado"].includes(t.id)) { filtros[t.id] = t.value; render(); }
   if (t.id === "stockSoloConStock") { filtros.stockSoloConStock = t.checked; render(); }
 });
 
-const VISTAS = ["resumen", "ventas", "stock", "clientes", "gastos", "conexion"];
+const VISTAS = ["resumen", "ventas", "stock", "clientes", "gastos", "pedidos", "conexion"];
 function leerHash() { const h = location.hash.replace("#", ""); vistaActual = VISTAS.includes(h) ? h : "resumen"; render(); }
 window.addEventListener("hashchange", leerHash);
 
